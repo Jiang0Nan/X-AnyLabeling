@@ -24,14 +24,14 @@ except Exception:
 class TestSettingsSchema(unittest.TestCase):
 
     def test_field_count(self):
-        self.assertEqual(len(SETTING_FIELDS), 128)
+        self.assertEqual(len(SETTING_FIELDS), 129)
 
     def test_shortcut_and_non_shortcut_count(self):
         shortcut_fields = [
             field for field in SETTING_FIELDS if field.primary == "Shortcuts"
         ]
         self.assertEqual(len(shortcut_fields), 77)
-        self.assertEqual(len(SETTING_FIELDS) - len(shortcut_fields), 51)
+        self.assertEqual(len(SETTING_FIELDS) - len(shortcut_fields), 52)
 
     def test_defaults_cover_all_keys(self):
         defaults = defaults_map()
@@ -52,6 +52,7 @@ class TestSettingsSchema(unittest.TestCase):
             "canvas.crosshair.color",
             "canvas.crosshair.opacity",
             "canvas.brush.point_distance",
+            "canvas.brush.show_preview_line",
             "canvas.brush.simplify_epsilon",
             "model_hub",
             "logger_level",
@@ -108,13 +109,14 @@ class TestSettingsSchema(unittest.TestCase):
         )
         for key in SETTINGS_SHORTCUT_KEYS_CORE:
             self.assertIn(key, [field.key for field in shortcut_fields])
-        self.assertEqual(len(canvas_fields), 21)
+        self.assertEqual(len(canvas_fields), 22)
         canvas_keys = {field.key for field in canvas_fields}
         self.assertIn("canvas.crosshair.show", canvas_keys)
         self.assertIn("canvas.crosshair.width", canvas_keys)
         self.assertIn("canvas.crosshair.color", canvas_keys)
         self.assertIn("canvas.crosshair.opacity", canvas_keys)
         self.assertIn("canvas.brush.point_distance", canvas_keys)
+        self.assertIn("canvas.brush.show_preview_line", canvas_keys)
         self.assertIn("canvas.brush.simplify_epsilon", canvas_keys)
 
     def test_visible_non_shortcut_fields_have_descriptions(self):

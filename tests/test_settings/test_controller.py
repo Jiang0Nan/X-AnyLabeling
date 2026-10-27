@@ -151,6 +151,14 @@ class TestSettingsController(unittest.TestCase):
             schedule_save=False,
         )
         self.controller.update_field(
+            "canvas.brush.show_preview_line",
+            False,
+            schedule_save=False,
+        )
+        self.assertFalse(
+            self.controller.get_value("canvas.brush.show_preview_line")
+        )
+        self.controller.update_field(
             "canvas.brush.point_distance",
             200.0,
             schedule_save=False,

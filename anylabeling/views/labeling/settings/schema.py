@@ -112,6 +112,9 @@ def _settings_translation_markers() -> None:
     QCoreApplication.translate("SettingsDialog", "Small Increment")
     QCoreApplication.translate("SettingsDialog", "Brush Point Distance")
     QCoreApplication.translate(
+        "SettingsDialog", "Show Brush Preview Line"
+    )
+    QCoreApplication.translate(
         "SettingsDialog", "Brush Simplification Tolerance"
     )
     QCoreApplication.translate(
@@ -215,6 +218,13 @@ def _settings_translation_markers() -> None:
     )
     QCoreApplication.translate(
         "SettingsDialog", "Set the spacing between sampled brush points."
+    )
+    QCoreApplication.translate(
+        "SettingsDialog",
+        "Show the temporary line while drawing a brush polygon.",
+    )
+    QCoreApplication.translate(
+        "SettingsDialog", "Show brush preview line."
     )
     QCoreApplication.translate(
         "SettingsDialog",
@@ -1024,6 +1034,20 @@ def _non_shortcut_fields() -> list[SettingField]:
             description=QT_TRANSLATE_NOOP(
                 SETTINGS_TRANSLATION_CONTEXT,
                 "Set the spacing between sampled brush points.",
+            ),
+        ),
+        SettingField(
+            "canvas.brush.show_preview_line",
+            QT_TRANSLATE_NOOP(
+                SETTINGS_TRANSLATION_CONTEXT, "Show Brush Preview Line"
+            ),
+            "bool",
+            "Canvas",
+            "Interaction",
+            "Brush",
+            description=QT_TRANSLATE_NOOP(
+                SETTINGS_TRANSLATION_CONTEXT,
+                "Show the temporary line while drawing a brush polygon.",
             ),
         ),
         SettingField(

@@ -59,7 +59,10 @@ class TestCanvasBrushDrawing(unittest.TestCase):
     def test_mouse_move_without_left_button_samples_freehand_points(self):
         self.mouse_move((80.0, 50.0), QtCore.Qt.MouseButton.NoButton)
 
-        self.assertEqual(len(self.canvas.current.points), 4)
+        self.assertEqual(len(self.canvas.current.points), 5)
+        self.assertEqual(
+            self.canvas.current.points[-2], QtCore.QPointF(65.0, 50.0)
+        )
         self.assertEqual(
             self.canvas.current.points[-1], QtCore.QPointF(80.0, 50.0)
         )
@@ -73,10 +76,24 @@ class TestCanvasBrushDrawing(unittest.TestCase):
 
         self.assertTrue(can_close)
 
-    def test_mouse_move_near_start_finalizes_polygon(self):
+    def test_mouse_move_near_start_does_not_finalize_polygon(self):
         self.mouse_move((11.0, 11.0), QtCore.Qt.MouseButton.NoButton)
 
+        self.assertIsNotNone(self.canvas.current)
+        self.assertEqual(len(self.canvas.shapes), 0)
+        self.assertEqual(len(self.canvas.current.points), 3)
+
+    def test_click_near_start_closes_polygon(self):
+        self.canvas._append_brush_click_point(
+            QtCore.QPointF(11.0, 11.0),
+            QtCore.Qt.KeyboardModifier.NoModifier,
+        )
+
+        self.assertTrue(self.canvas.current.is_closed())
+
+    def test_release_near_start_closes_polygon(self):
+        self.assertTrue(
+            self.canvas._finish_brush_on_release(QtCore.QPointF(11.0, 11.0))
+        )
         self.assertIsNone(self.canvas.current)
-        self.assertEqual(len(self.canvas.shapes), 1)
-        self.assertTrue(self.canvas.shapes[0].is_closed())
-        self.assertTrue(self.canvas._brush_drawing)
+        self.assertTrue(self.canvas.shapes[-1].is_closed())

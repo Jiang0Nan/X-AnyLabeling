@@ -258,6 +258,9 @@ class Canvas(
         self.brush_point_distance = self.brush_config.get(
             "point_distance", 25.0
         )
+        self.show_brush_preview_line = bool(
+            self.brush_config.get("show_preview_line", True)
+        )
 
         # Brush edit mode (refine a selected shape by painting/erasing).
         self.is_brush_mode = False
@@ -1195,6 +1198,70 @@ class Canvas(
             utils.distance_to_line(start, [self.current[-1], pos]) < threshold
         )
 
+    def _append_brush_drawing_points(self, pos: QtCore.QPointF) -> None:
+        """Add evenly spaced points between the last point and ``pos``."""
+        if self.current is None or not self.current.points:
+            return
+        # Near the start, wait for an explicit click to close the polygon.
+        # This avoids creating a sampled point just before the closing point.
+        if len(self.current) >= 3 and self.close_enough(
+            pos, self.current[0]
+        ):
+            self.line[0] = self.current[-1]
+            return
+
+        start = self.current[-1]
+        delta_x = pos.x() - start.x()
+        delta_y = pos.y() - start.y()
+        screen_distance = math.hypot(delta_x, delta_y) * self.scale
+        point_distance = max(1.0, float(self.brush_point_distance))
+        if screen_distance < point_distance:
+            return
+
+        steps = max(1, math.ceil(screen_distance / point_distance))
+        for index in range(1, steps + 1):
+            ratio = index / steps
+            self.current.add_point(
+                QtCore.QPointF(
+                    start.x() + delta_x * ratio,
+                    start.y() + delta_y * ratio,
+                )
+            )
+        self.line[0] = self.current[-1]
+
+    def _append_brush_click_point(
+        self, pos: QtCore.QPointF, modifiers
+    ) -> None:
+        """Force a brush polygon point on a click."""
+        self._sync_drawing_line(pos, modifiers)
+        click_pos = self.line[1]
+        if self.current is None or not self.current.points:
+            return
+        if len(self.current) >= 3 and self.close_enough(
+            click_pos, self.current[0]
+        ):
+            self.current.add_point(self.current[0])
+            self.line[0] = self.current[-1]
+            return
+        if utils.distance(click_pos - self.current[-1]) > 1e-6:
+            self.current.add_point(click_pos)
+            self.line[0] = self.current[-1]
+
+    def _finish_brush_on_release(self, pos: QtCore.QPointF) -> bool:
+        """Close a brush polygon when the pen/mouse is released near start."""
+        if (
+            not self._brush_drawing
+            or self.create_mode != "polygon"
+            or self.current is None
+            or len(self.current) < 3
+            or not self.close_enough(pos, self.current[0])
+        ):
+            return False
+        self.current.add_point(self.current[0])
+        self.line[0] = self.current[-1]
+        self.finalise()
+        return True
+
     def _paint_brush_overlays(self, p: QtGui.QPainter) -> None:
         """Paint live mask overlays for shapes being brush-edited.
 
@@ -1652,6 +1719,7 @@ class Canvas(
             self.snapping
             and len(self.current) > 1
             and self.create_mode == "polygon"
+            and not self._brush_drawing
             and self.close_enough(pos, self.current[0])
         ):
             pos = self.current[0]
@@ -1919,14 +1987,7 @@ class Canvas(
                 self.line.points = [self.current[0], pos]
                 self.line.close()
             if self._brush_drawing and self.create_mode == "polygon":
-                if self.snapping and self._brush_drawing_can_close(pos):
-                    self.current.highlight_clear()
-                    self.finalise()
-                    return
-                point_dist = utils.distance(pos - self.current[-1])
-                if point_dist * self.scale >= self.brush_point_distance:
-                    self.current.add_point(pos)
-                    self.line[0] = self.current[-1]
+                self._append_brush_drawing_points(pos)
             self.update()
             self.current.highlight_clear()
             return
@@ -2415,14 +2476,21 @@ class Canvas(
                 return
             if self.drawing():
                 if self.current:
-                    self._sync_drawing_line(pos, ev.modifiers())
                     # Add point to existing shape.
                     if self.create_mode == "polygon":
-                        self.current.add_point(self.line[1])
-                        self.line[0] = self.current[-1]
+                        if self._brush_drawing:
+                            self._append_brush_click_point(
+                                pos, ev.modifiers()
+                            )
+                        else:
+                            self._sync_drawing_line(pos, ev.modifiers())
+                            self.current.add_point(self.line[1])
+                            self.line[0] = self.current[-1]
                         if self.current.is_closed():
                             self.finalise()
-                    elif self.create_mode in ["circle", "line"]:
+                    else:
+                        self._sync_drawing_line(pos, ev.modifiers())
+                    if self.create_mode in ["circle", "line"]:
                         assert len(self.current.points) == 1
                         self.current.points = self.line.points
                         self.finalise()
@@ -2692,6 +2760,11 @@ class Canvas(
             finally:
                 self.context_menu_shape = None
         elif ev.button() == QtCore.Qt.MouseButton.LeftButton:
+            if self.drawing() and self._finish_brush_on_release(
+                self.transform_pos(ev.position())
+            ):
+                ev.accept()
+                return
             if self._rotation_drag_shape is not None:
                 self._finish_rotation_handle_drag()
                 ev.accept()
@@ -2757,6 +2830,13 @@ class Canvas(
             or self._space_panning
             or self._space_pan_suppress_until_release
         ):
+            ev.accept()
+            return
+
+        # In brush polygon mode, treat a double-click as a normal click so
+        # accidental pen taps do not finish the current polygon.
+        if self.drawing() and self._brush_drawing and self.create_mode == "polygon":
+            self.mousePressEvent(ev)
             ev.accept()
             return
 
@@ -4070,7 +4150,8 @@ class Canvas(
 
         if self.current:
             self.current.paint(p)
-            self.line.paint(p)
+            if self.show_brush_preview_line or not self._brush_drawing:
+                self.line.paint(p)
 
             if (
                 self.create_mode == "quadrilateral"

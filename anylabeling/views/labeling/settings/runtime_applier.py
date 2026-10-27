@@ -343,6 +343,10 @@ class SettingsRuntimeApplier:
         self._widget.canvas.brush_point_distance = float(
             brush["point_distance"]
         )
+        self._widget.canvas.show_brush_preview_line = bool(
+            brush.get("show_preview_line", True)
+        )
+        self._widget.canvas.update()
         self._widget.canvas.brush_simplify_epsilon_px = float(
             brush["simplify_epsilon"]
         )

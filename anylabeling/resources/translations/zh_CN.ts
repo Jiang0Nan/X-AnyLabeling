@@ -5892,8 +5892,18 @@ Changes will not be saved until you click Save.</source>
     </message>
     <message>
       <location filename="../../views/labeling/settings/schema.py" line="112" />
+      <source>Show Brush Preview Line</source>
+      <translation>显示画笔预览线</translation>
+    </message>
+    <message>
+      <location filename="../../views/labeling/settings/schema.py" line="112" />
       <source>Brush Simplification Tolerance</source>
       <translation>笔刷简化容差</translation>
+    </message>
+    <message>
+      <location filename="../../views/labeling/settings/schema.py" line="118" />
+      <source>Show the temporary line while drawing a brush polygon.</source>
+      <translation>绘制画笔多边形时显示临时预览线。</translation>
     </message>
     <message>
       <location filename="../../views/labeling/settings/schema.py" line="115" />
