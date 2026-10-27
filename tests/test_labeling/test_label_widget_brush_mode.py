@@ -133,3 +133,26 @@ class TestLabelWidgetBrushMode(unittest.TestCase):
         widget._update_shapes_lock.assert_called_once_with(
             [unlocked_shape, locked_shape]
         )
+
+    def test_startup_brush_mode_does_not_toggle_to_edit_mode(self):
+        widget = SimpleNamespace(
+            canvas=SimpleNamespace(
+                drawing=Mock(return_value=True),
+                current=None,
+                create_mode="polygon",
+                _brush_drawing=True,
+            ),
+            actions=SimpleNamespace(
+                create_mode=Mock(),
+                create_brush_polygon_mode=Mock(),
+            ),
+            toggle_draw_mode=Mock(),
+            _config={"last_create_mode": "brush_polygon"},
+        )
+
+        LabelingWidget._set_brush_polygon_mode(widget)
+
+        widget.toggle_draw_mode.assert_called_once_with(
+            False, create_mode="polygon"
+        )
+        self.assertTrue(widget.canvas._brush_drawing)

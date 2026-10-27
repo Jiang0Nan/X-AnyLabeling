@@ -98,6 +98,26 @@ class TestCanvasBrushDrawing(unittest.TestCase):
         self.assertIsNone(self.canvas.current)
         self.assertTrue(self.canvas.shapes[-1].is_closed())
 
+    def test_escape_keeps_brush_tool_selected(self):
+        event = QtGui.QKeyEvent(
+            QtCore.QEvent.Type.KeyPress,
+            QtCore.Qt.Key.Key_Escape,
+            QtCore.Qt.KeyboardModifier.NoModifier,
+        )
+
+        self.canvas.keyPressEvent(event)
+
+        self.assertIsNone(self.canvas.current)
+        self.assertTrue(self.canvas._brush_drawing)
+
+    def test_undo_to_empty_keeps_brush_tool_selected(self):
+        self.canvas.current.points = [QtCore.QPointF(10.0, 10.0)]
+
+        self.canvas.undo_last_point()
+
+        self.assertIsNone(self.canvas.current)
+        self.assertTrue(self.canvas._brush_drawing)
+
     def test_completed_brush_polygon_simplifies_sampled_points(self):
         self.canvas.brush_simplify_epsilon_px = 1.5
         self.canvas.current.points = [

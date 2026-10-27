@@ -3006,6 +3006,8 @@ class LabelingWidget(LabelDialog):
             action.setEnabled(value)
         for action in self.actions.on_load_active:
             action.setEnabled(value)
+        if value:
+            self._sync_brush_polygon_action_state()
         if not value:
             self.actions.edit_brush_mode.setEnabled(False)
 
@@ -3750,6 +3752,7 @@ class LabelingWidget(LabelDialog):
     def _set_brush_polygon_mode(self, save_last_create_mode=True):
         if (
             self.canvas.drawing()
+            and self.canvas.current is not None
             and self.canvas.create_mode == "polygon"
             and self.canvas._brush_drawing
         ):

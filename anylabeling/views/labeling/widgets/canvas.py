@@ -5156,8 +5156,11 @@ class Canvas(
             return
         if self.drawing():
             if key == QtCore.Qt.Key.Key_Escape and self.current:
+                keep_brush_drawing = (
+                    self._brush_drawing and self.create_mode == "polygon"
+                )
                 self.current = None
-                self._brush_drawing = False
+                self._brush_drawing = keep_brush_drawing
                 self.drawing_polygon.emit(False)
                 self.update()
             elif key == QtCore.Qt.Key.Key_Backspace and self.current:
@@ -5297,12 +5300,15 @@ class Canvas(
         """Undo last point"""
         if not self.current or self.current.is_closed():
             return
+        keep_brush_drawing = (
+            self._brush_drawing and self.create_mode == "polygon"
+        )
         self.current.pop_point()
         if len(self.current) > 0:
             self.line[0] = self.current[-1]
         else:
             self.current = None
-            self._brush_drawing = False
+            self._brush_drawing = keep_brush_drawing
             self.drawing_polygon.emit(False)
         self.update()
 
