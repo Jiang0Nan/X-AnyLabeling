@@ -1068,7 +1068,9 @@ class LabelingWidget(LabelDialog):
             self.union_selection,
             shortcuts["union_selected_shapes"],
             icon="union",
-            tip=self.tr("Union multiple selected rectangle shapes"),
+            tip=self.tr(
+                "Union multiple selected rectangle or polygon shapes"
+            ),
             enabled=False,
         )
         toggle_shape_lock = action(
@@ -3208,8 +3210,17 @@ class LabelingWidget(LabelDialog):
         clipboard.setText(coordinates_str)
 
     def union_selection(self):
-        if any(shape.locked for shape in self.canvas.selected_shapes):
+        selected_shapes = list(self.canvas.selected_shapes)
+        if len(selected_shapes) < 2:
             return
+        if any(shape.locked for shape in selected_shapes):
+            return
+        shape_types = {shape.shape_type for shape in selected_shapes}
+        if shape_types not in ({"rectangle"}, {"polygon"}):
+            return
+        if any(len(shape.points) < 3 for shape in selected_shapes):
+            return
+
         was_brush_polygon_drawing = (
             self.canvas.drawing()
             and self.canvas.current is None
@@ -3217,16 +3228,18 @@ class LabelingWidget(LabelDialog):
             and getattr(self.canvas, "_brush_drawing", False)
         )
         rectangle_shapes, polygon_shapes = [], []
-        for shape in self.canvas.selected_shapes:
+        for shape in selected_shapes:
             points = shape.points
             if shape.shape_type == "rectangle":
                 xmin, ymin = (points[0].x(), points[0].y())
                 xmax, ymax = (points[2].x(), points[2].y())
+                if not np.isfinite([xmin, ymin, xmax, ymax]).all():
+                    return
                 rectangle_shapes.append([xmin, ymin, xmax, ymax])
             else:
                 polygon_shapes.append([(p.x(), p.y()) for p in points])
 
-        union_shape = shape.copy()
+        union_shape = selected_shapes[0].copy()
 
         if len(rectangle_shapes) > 0:
             min_x = min([bbox[0] for bbox in rectangle_shapes])
@@ -3244,6 +3257,12 @@ class LabelingWidget(LabelDialog):
             union_shape.points[3].setY(max_y)
         else:
             # Create a blank mask
+            coordinates = np.asarray(
+                [point for polygon in polygon_shapes for point in polygon],
+                dtype=np.float64,
+            )
+            if not np.isfinite(coordinates).all():
+                return
             min_x = min([min(p[0] for p in poly) for poly in polygon_shapes])
             min_y = min([min(p[1] for p in poly) for poly in polygon_shapes])
             max_x = max([max(p[0] for p in poly) for poly in polygon_shapes])
@@ -3251,21 +3270,26 @@ class LabelingWidget(LabelDialog):
 
             width = int(max_x - min_x + 10)
             height = int(max_y - min_y + 10)
-            mask = np.zeros((height, width), dtype=np.uint8)
+            if width <= 0 or height <= 0:
+                return
+            try:
+                mask = np.zeros((height, width), dtype=np.uint8)
 
-            # Draw all polygons on the mask
-            for polygon in polygon_shapes:
-                contour = np.array(polygon, dtype=np.int32)
-                shifted_contour = contour - np.array(
-                    [min_x - 5, min_y - 5], dtype=np.int32
+                # Draw all polygons on the mask
+                for polygon in polygon_shapes:
+                    contour = np.array(polygon, dtype=np.int32)
+                    shifted_contour = contour - np.array(
+                        [min_x - 5, min_y - 5], dtype=np.int32
+                    )
+                    shifted_contour = shifted_contour.reshape((-1, 1, 2))
+                    cv2.fillPoly(mask, [shifted_contour], 255)
+
+                # Find contours of the merged shape
+                merged_contours, _ = cv2.findContours(
+                    mask, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE
                 )
-                shifted_contour = shifted_contour.reshape((-1, 1, 2))
-                cv2.fillPoly(mask, [shifted_contour], 255)
-
-            # Find contours of the merged shape
-            merged_contours, _ = cv2.findContours(
-                mask, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE
-            )
+            except (MemoryError, OverflowError, ValueError, cv2.error):
+                return
             if merged_contours:
                 largest_contour = max(merged_contours, key=cv2.contourArea)
                 epsilon = 0.001 * cv2.arcLength(largest_contour, True)
@@ -3279,6 +3303,8 @@ class LabelingWidget(LabelDialog):
                     QtCore.QPointF(float(x), float(y))
                     for x, y in approx_contour
                 ]
+            else:
+                return
 
         # Append merged shape and remove selected shapes
         self.add_label(union_shape)

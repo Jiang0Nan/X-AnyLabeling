@@ -97,3 +97,20 @@ class TestCanvasBrushDrawing(unittest.TestCase):
         )
         self.assertIsNone(self.canvas.current)
         self.assertTrue(self.canvas.shapes[-1].is_closed())
+
+    def test_completed_brush_polygon_simplifies_sampled_points(self):
+        self.canvas.brush_simplify_epsilon_px = 1.5
+        self.canvas.current.points = [
+            QtCore.QPointF(10.0, 10.0),
+            QtCore.QPointF(20.0, 10.4),
+            QtCore.QPointF(30.0, 9.8),
+            QtCore.QPointF(40.0, 10.2),
+            QtCore.QPointF(40.0, 40.0),
+            QtCore.QPointF(10.0, 40.0),
+        ]
+
+        self.canvas.finalise()
+
+        self.assertLess(len(self.canvas.shapes[-1].points), 6)
+
+        self.assertGreaterEqual(len(self.canvas.shapes[-1].points), 3)

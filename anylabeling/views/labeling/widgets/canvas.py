@@ -4718,6 +4718,23 @@ class Canvas(
             self.current.label = self.auto_labeling_mode.edit_mode
         if self.current.label is None:
             self.current.label = ""
+        if (
+            self._brush_drawing
+            and self.current.shape_type == "polygon"
+            and self.brush_simplify_epsilon_px > 0
+        ):
+            points = np.array(
+                [(point.x(), point.y()) for point in self.current.points],
+                dtype=np.float32,
+            ).reshape((-1, 1, 2))
+            simplified = self._simplify_contour(
+                points, self.brush_simplify_epsilon_px
+            )
+            if len(simplified) >= 3:
+                self.current.points = [
+                    QtCore.QPointF(float(x), float(y))
+                    for x, y in simplified
+                ]
         self.current.close()
         if self.current.shape_type == "rectangle":
             if not self.clip_rectangle_to_pixmap(self.current):

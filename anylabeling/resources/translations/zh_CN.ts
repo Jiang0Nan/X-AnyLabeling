@@ -2831,8 +2831,8 @@ Press Enter to search.</source>
     </message>
     <message>
       <location filename="../../views/labeling/label_widget.py" line="1065" />
-      <source>Union multiple selected rectangle shapes</source>
-      <translation>合并多个选中的矩形框对象</translation>
+      <source>Union multiple selected rectangle or polygon shapes</source>
+      <translation>合并多个选中的矩形或多边形对象</translation>
     </message>
     <message>
       <location filename="../../views/labeling/label_widget.py" line="1069" />
