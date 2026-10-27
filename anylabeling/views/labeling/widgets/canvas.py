@@ -198,6 +198,7 @@ class Canvas(
         self.menus = (QtWidgets.QMenu(), QtWidgets.QMenu())
         # Set widget options.
         self.setMouseTracking(True)
+        self.setTabletTracking(True)
         self.setFocusPolicy(QtCore.Qt.FocusPolicy.WheelFocus)
         self.show_groups = False
         self.show_masks = True
@@ -1718,6 +1719,21 @@ class Canvas(
         return True
 
     # QT Overload
+    def tabletEvent(self, ev):
+        """Route native tablet events through the existing pointer logic."""
+        event_type = ev.type()
+        if event_type == QtCore.QEvent.Type.TabletMove:
+            self.mouseMoveEvent(ev)
+        elif event_type == QtCore.QEvent.Type.TabletPress:
+            self.mousePressEvent(ev)
+        elif event_type == QtCore.QEvent.Type.TabletRelease:
+            self.mouseReleaseEvent(ev)
+        else:
+            ev.ignore()
+            return
+        ev.accept()
+
+    # QT Overload
     def mouseMoveEvent(self, ev):  # noqa: C901
         """Update line with last point and current coordinates"""
         if self.is_loading:
@@ -1759,13 +1775,13 @@ class Canvas(
             if QtCore.Qt.MouseButton.LeftButton & ev.buttons():
                 self._vertex_erasing = True
                 self.erase_selected_vertex_at(pos)
-                self.repaint()
+                self.update()
             ev.accept()
             return
 
         prev_hover_shape = self.h_shape
         self.prev_move_point = pos
-        self.repaint()
+        self.update()
 
         # Handle auto decode mode
         if (
@@ -1911,7 +1927,7 @@ class Canvas(
                 if point_dist * self.scale >= self.brush_point_distance:
                     self.current.add_point(pos)
                     self.line[0] = self.current[-1]
-            self.repaint()
+            self.update()
             self.current.highlight_clear()
             return
 
@@ -1920,12 +1936,12 @@ class Canvas(
             if self.selected_shapes_copy and self.prev_point:
                 self.override_cursor(CURSOR_MOVE)
                 self.bounded_move_shapes(self.selected_shapes_copy, pos)
-                self.repaint()
+                self.update()
             elif self.selected_shapes:
                 self.selected_shapes_copy = [
                     s.copy() for s in self.selected_shapes
                 ]
-                self.repaint()
+                self.update()
             return
 
         if self._rotation_drag_shape is not None:
@@ -1943,7 +1959,7 @@ class Canvas(
                 self.is_move_editing = False
                 try:
                     self.bounded_move_vertex(pos)
-                    self.repaint()
+                    self.update()
                     self.moving_shape = True
                 except IndexError:
                     return
@@ -1974,7 +1990,7 @@ class Canvas(
                     self.h_shape, self.h_cuboid_face, offset
                 )
                 self.prev_point = pos
-                self.repaint()
+                self.update()
                 self.moving_shape = True
                 p1 = self.h_shape[0]
                 p2 = self.h_shape[2]
@@ -1990,7 +2006,7 @@ class Canvas(
                     return
                 self.override_cursor(CURSOR_MOVE)
                 self.bounded_move_shapes(self.selected_shapes, pos)
-                self.repaint()
+                self.update()
                 self.moving_shape = True
                 if self.selected_shapes[-1].shape_type == "rectangle":
                     p1 = self.selected_shapes[-1][0]
@@ -2025,7 +2041,7 @@ class Canvas(
                         Qt.Orientation.Vertical,
                         1,
                     )
-                    self.repaint()
+                    self.update()
             return
 
         if self.editing() and self.is_move_editing:
@@ -2034,7 +2050,7 @@ class Canvas(
                 self.h_cuboid_face = None
                 try:
                     self.bounded_move_vertex(pos)
-                    self.repaint()
+                    self.update()
                     self.moving_shape = True
                 except IndexError:
                     return
@@ -2064,7 +2080,7 @@ class Canvas(
                     self.h_shape, self.h_cuboid_face, offset
                 )
                 self.prev_point = pos
-                self.repaint()
+                self.update()
                 self.moving_shape = True
                 p1 = self.h_shape[0]
                 p2 = self.h_shape[2]
