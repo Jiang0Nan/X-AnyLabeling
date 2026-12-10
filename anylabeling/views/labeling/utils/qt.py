@@ -86,7 +86,9 @@ def new_action(
     if icon is not None:
         action.setIconText(text.replace(" ", "\n"))
         action.setIcon(new_icon(icon))
-    if shortcut is not None:
+    if shortcut == "MouseRight":
+        action.setProperty("mouseShortcutText", "鼠标右键")
+    elif shortcut is not None:
         if isinstance(shortcut, (list, tuple)):
             action.setShortcuts(shortcut)
         else:
@@ -165,6 +167,8 @@ def distance_to_line(point, line):
 
 
 def fmt_shortcut(text):
+    if "+" not in text:
+        return f"<b>{text}</b>"
     mod, key = text.split("+", 1)
     return f"<b>{mod}</b>+<b>{key}</b>"
 

@@ -4,7 +4,6 @@ import sys
 import types
 from pathlib import Path
 
-
 MODULE_PATH = Path(__file__).resolve().parents[2] / "anylabeling/config.py"
 INSERTED_MODULES = []
 
@@ -13,6 +12,7 @@ def _inject_module(name, module):
     if name not in sys.modules:
         sys.modules[name] = module
         INSERTED_MODULES.append(name)
+
 
 fake_anylabeling = types.ModuleType("anylabeling")
 fake_anylabeling_configs = types.ModuleType("anylabeling.configs")
@@ -48,6 +48,19 @@ for module_name in INSERTED_MODULES:
 
 
 class TestConfigNormalization(unittest.TestCase):
+
+    def test_mouse_default_upgrade_preserves_later_customization(self):
+        upgraded = normalize_user_config(
+            {"shortcuts": {"undo_last_point": "Ctrl+Z"}}
+        )
+        self.assertEqual(
+            upgraded["shortcuts"]["undo_last_point"], "MouseRight"
+        )
+        upgraded["shortcuts"]["undo_last_point"] = "Ctrl+Z"
+        self.assertEqual(
+            normalize_user_config(upgraded)["shortcuts"]["undo_last_point"],
+            "Ctrl+Z",
+        )
 
     def test_normalize_legacy_keys_and_shortcuts(self):
         user_config = {

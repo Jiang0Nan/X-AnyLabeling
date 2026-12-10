@@ -313,11 +313,13 @@ class ShortcutLineEditor(QtWidgets.QWidget):
         self,
         allow_none: bool = False,
         allow_multiple: bool = False,
+        allow_mouse: bool = False,
         parent: QtWidgets.QWidget | None = None,
     ):
         super().__init__(parent)
         self._allow_none = allow_none
         self._allow_multiple = allow_multiple
+        self._allow_mouse = allow_mouse
         self._error = False
         self._edit = QtWidgets.QLineEdit(self)
         self._edit.setClearButtonEnabled(False)
@@ -352,6 +354,8 @@ class ShortcutLineEditor(QtWidgets.QWidget):
         self._apply_style()
 
     def _normalize_single(self, text: str) -> str | None:
+        if self._allow_mouse and text in ("MouseRight", "鼠标右键"):
+            return "MouseRight"
         sequence = QtGui.QKeySequence(text).toString(
             QtGui.QKeySequence.SequenceFormat.PortableText
         )
@@ -426,6 +430,21 @@ class ShortcutLineEditor(QtWidgets.QWidget):
     ) -> bool:
         if (
             watched is self._edit
+            and self._allow_mouse
+            and event.type() == QtCore.QEvent.Type.MouseButtonPress
+            and event.button() == QtCore.Qt.MouseButton.RightButton
+        ):
+            self._edit.setText("鼠标右键")
+            self._emit_current_value()
+            return True
+        if (
+            watched is self._edit
+            and self._allow_mouse
+            and event.type() == QtCore.QEvent.Type.ContextMenu
+        ):
+            return True
+        if (
+            watched is self._edit
             and event.type() == QtCore.QEvent.Type.KeyPress
         ):
             return self._apply_key_event(event)
@@ -447,6 +466,8 @@ class ShortcutLineEditor(QtWidgets.QWidget):
                 text = ""
         else:
             text = "" if value is None else str(value)
+        if self._allow_mouse and text == "MouseRight":
+            text = "鼠标右键"
         self._edit.blockSignals(True)
         self._edit.setText(text)
         self._edit.blockSignals(False)

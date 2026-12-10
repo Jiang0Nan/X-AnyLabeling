@@ -866,6 +866,11 @@ class AutoLabelingWidget(QWidget):
 
     def set_auto_labeling_mode(self, edit_mode, shape_type=None):
         """Set auto labeling mode"""
+        logger.info(
+            "Auto-labeling input mode: edit_mode=%s shape_type=%s",
+            edit_mode,
+            shape_type,
+        )
         if edit_mode is None:
             self.auto_labeling_mode = AutoLabelingMode.NONE
         else:

@@ -31,6 +31,30 @@ class TestToolBarLayout(unittest.TestCase):
         init_theme("light")
         self.app.processEvents()
 
+    def test_hover_hint_follows_action_updates(self):
+        from anylabeling.views.labeling.settings.runtime_applier import (
+            SettingsRuntimeApplier,
+        )
+
+        toolbar = ToolBar("Tools")
+        self._widgets.append(toolbar)
+        action = QtGui.QAction("Undo last point", toolbar)
+        action.setToolTip("Undo last drawn point")
+        toolbar.addAction(action)
+        applier = SettingsRuntimeApplier(toolbar)
+        applier._set_action_shortcut(action, "MouseRight")
+        button = toolbar.widgetForAction(action)
+        self.assertEqual(button.toolButtonStyle(), QtCore.Qt.ToolButtonStyle.ToolButtonIconOnly)
+        self.assertIn("Undo last drawn point", button.toolTip())
+        self.assertIn("鼠标右键", button.toolTip())
+        self.assertNotIn("鼠标右键", button.text())
+        applier._set_action_shortcut(action, "Ctrl+Z")
+        self.assertIn("Ctrl+Z", button.toolTip())
+        self.assertNotIn("鼠标右键", button.toolTip())
+        applier._set_action_shortcut(action, "MouseRight")
+        applier._set_action_shortcut(action, None)
+        self.assertIn("未设置", button.toolTip())
+
     def test_first_tool_button_stays_inside_vertical_toolbar(self):
         init_theme("dark")
         toolbar = ToolBar("Tools")
@@ -52,7 +76,9 @@ class TestToolBarLayout(unittest.TestCase):
 
         button = toolbar.widgetForAction(action)
         self.assertIsNotNone(button)
-        self.assertGreaterEqual(button.height(), toolbar.iconSize().height() + 4)
+        self.assertGreaterEqual(
+            button.height(), toolbar.iconSize().height() + 4
+        )
         self.assertGreater(button.geometry().top(), 0)
         self.assertGreaterEqual(button.geometry().left(), 0)
         self.assertLessEqual(button.geometry().right(), toolbar.width())

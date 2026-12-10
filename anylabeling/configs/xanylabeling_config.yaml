@@ -98,6 +98,9 @@ fit_to_content:
 
 # canvas
 canvas:
+  mouse:
+    pan_button: Middle
+    wheel_action: Zoom
   epsilon: 10.0
   # None: do nothing
   # close: close polygon
@@ -182,7 +185,7 @@ shortcuts:
   copy_polygon: Ctrl+C
   paste_polygon: Ctrl+V
   undo: Ctrl+Z
-  undo_last_point: Ctrl+Z
+  undo_last_point: MouseRight
   add_point_to_edge: Ctrl+Shift+P
   edit_label: Ctrl+E
   edit_digit_shortcut: Alt+D
@@ -203,6 +206,7 @@ shortcuts:
   show_linking: Ctrl+K
   show_attributes: Ctrl+Shift+L
   union_selected_shapes: Ctrl+Shift+M
+  split_polygon: null
   toggle_auto_use_last_label: Ctrl+Y
   toggle_auto_use_last_gid: Ctrl+Shift+G
   toggle_visibility_shapes: Ctrl+H

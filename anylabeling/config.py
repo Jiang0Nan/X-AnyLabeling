@@ -114,6 +114,18 @@ def normalize_user_config(config):
         normalized.pop(key, None)
     shortcuts = normalized.get("shortcuts")
     if isinstance(shortcuts, dict):
+        # Upgrade the former default once; saved mouse settings mark the new
+        # configuration, so subsequent user-defined bindings are preserved.
+        if (
+            not _has_nested_key(normalized, "canvas.mouse")
+            and shortcuts.get("undo_last_point") == "Ctrl+Z"
+        ):
+            shortcuts["undo_last_point"] = "MouseRight"
+            _set_nested_value(
+                normalized,
+                "canvas.mouse",
+                {"pan_button": "Middle", "wheel_action": "Zoom"},
+            )
         open_classifier = shortcuts.pop("open_classifier", None)
         if (
             open_classifier is not None

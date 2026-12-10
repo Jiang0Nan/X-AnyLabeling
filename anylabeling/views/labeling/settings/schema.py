@@ -111,9 +111,7 @@ def _settings_translation_markers() -> None:
     QCoreApplication.translate("SettingsDialog", "Large Increment")
     QCoreApplication.translate("SettingsDialog", "Small Increment")
     QCoreApplication.translate("SettingsDialog", "Brush Point Distance")
-    QCoreApplication.translate(
-        "SettingsDialog", "Show Brush Preview Line"
-    )
+    QCoreApplication.translate("SettingsDialog", "Show Brush Preview Line")
     QCoreApplication.translate(
         "SettingsDialog", "Brush Simplification Tolerance"
     )
@@ -223,9 +221,7 @@ def _settings_translation_markers() -> None:
         "SettingsDialog",
         "Show the temporary line while drawing a brush polygon.",
     )
-    QCoreApplication.translate(
-        "SettingsDialog", "Show brush preview line."
-    )
+    QCoreApplication.translate("SettingsDialog", "Show brush preview line.")
     QCoreApplication.translate(
         "SettingsDialog",
         "Set the default depth direction for newly created cuboids.",
@@ -383,6 +379,9 @@ def set_nested_value(data: dict[str, Any], key_path: str, value: Any) -> None:
 
 def _shortcut_label(short_key: str) -> str:
     label_overrides = {
+        "split_polygon": QT_TRANSLATE_NOOP(
+            SETTINGS_TRANSLATION_CONTEXT, "切分对象"
+        ),
         "open_image_classifier": QT_TRANSLATE_NOOP(
             SETTINGS_TRANSLATION_CONTEXT, "Open Image Classifier Dialog"
         ),
@@ -456,6 +455,26 @@ def _shortcut_label(short_key: str) -> str:
 
 def _non_shortcut_fields() -> list[SettingField]:
     return [
+        SettingField(
+            "canvas.mouse.pan_button",
+            "平移画布按键（按住拖动）",
+            "enum",
+            "Canvas",
+            "Mouse",
+            "Mouse",
+            options=("Middle", "Right", "None"),
+            description="默认按住鼠标中键拖动画布；右键与撤销最后一个点不能重复绑定。",
+        ),
+        SettingField(
+            "canvas.mouse.wheel_action",
+            "鼠标滚轮",
+            "enum",
+            "Canvas",
+            "Mouse",
+            "Mouse",
+            options=("Zoom", "Scroll"),
+            description="默认向上放大、向下缩小；可改为滚动及原有工具滚轮操作。",
+        ),
         SettingField(
             "display_label_popup",
             QT_TRANSLATE_NOOP(
@@ -1244,6 +1263,7 @@ def _shortcut_category_map() -> dict[str, tuple[str, ...]]:
             "undo",
             "undo_last_point",
             "union_selected_shapes",
+            "split_polygon",
         ),
         "View": (
             "fit_width",

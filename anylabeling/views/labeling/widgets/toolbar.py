@@ -4,6 +4,37 @@ from PyQt6 import QtCore, QtGui, QtWidgets
 from anylabeling.views.labeling.utils.theme import get_mode, get_theme
 
 
+class ShortcutToolButton(QtWidgets.QToolButton):
+    def __init__(self, toolbar):
+        super().__init__(toolbar)
+
+    def actionEvent(self, event):
+        super().actionEvent(event)
+        self.refresh_text()
+
+    def setDefaultAction(self, action):
+        super().setDefaultAction(action)
+        action.changed.connect(self.refresh_text)
+        self.refresh_text()
+
+    def refresh_text(self):
+        action = self.defaultAction()
+        if action is None:
+            return
+        keys = action.property("mouseShortcutText") or ", ".join(
+            key.toString(QtGui.QKeySequence.SequenceFormat.NativeText)
+            for key in action.shortcuts()
+            if not key.isEmpty()
+        )
+        text = action.text().replace("&", "")
+        description = action.toolTip() or action.statusTip()
+        parts = [text]
+        if description and description != text:
+            parts.append(description)
+        parts.append(f"快捷键：{keys or '未设置'}")
+        self.setToolTip("\n".join(parts))
+
+
 class ToolBar(QtWidgets.QFrame):
     """Toolbar widget for labeling tool"""
 
@@ -37,9 +68,7 @@ class ToolBar(QtWidgets.QFrame):
         selected_background = (
             t["surface_pressed"] if self._is_dark else "#E2E8F0"
         )
-        separator_qss = ""
-        if self._is_dark:
-            separator_qss = f"""
+        separator_qss = f"""
             QFrame#ToolBarSeparator {{
                 background: {t["border"]};
             }}
@@ -120,6 +149,7 @@ class ToolBar(QtWidgets.QFrame):
             widget = item.widget()
             if widget is None:
                 continue
+            widget.hide()
             if widget in self._owned_widgets:
                 widget.deleteLater()
             else:
@@ -139,7 +169,7 @@ class ToolBar(QtWidgets.QFrame):
             return action
 
         super().addAction(action)
-        btn = QtWidgets.QToolButton(self)
+        btn = ShortcutToolButton(self)
         btn.setDefaultAction(action)
         btn.setToolButtonStyle(self.toolButtonStyle())
         btn.setIconSize(self._icon_size)
@@ -159,13 +189,14 @@ class ToolBar(QtWidgets.QFrame):
         separator.setObjectName("ToolBarSeparator")
         if self._orientation == QtCore.Qt.Orientation.Vertical:
             separator.setFixedSize(24, 1)
-            separator.setContentsMargins(6, 4, 6, 4)
         else:
             separator.setFixedSize(1, 24)
         self._owned_widgets.append(separator)
+        self._content_layout.addSpacing(6)
         self._content_layout.addWidget(
             separator, 0, QtCore.Qt.AlignmentFlag.AlignCenter
         )
+        self._content_layout.addSpacing(6)
         return action
 
     def add_action(self, action):

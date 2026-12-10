@@ -1,5 +1,6 @@
 import os
 import unittest
+from unittest.mock import patch
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
@@ -25,6 +26,8 @@ class TestCanvasBrushEdit(unittest.TestCase):
         if self.app is None:
             self.app = QtWidgets.QApplication([])
         self.canvas = Canvas(parent=None)
+        self.canvas.resize(100, 100)
+        self.canvas.scale = 1.0
         self.canvas.pixmap = QtGui.QPixmap(100, 100)
         self.canvas.pixmap.fill(QtGui.QColor("black"))
 
@@ -230,7 +233,7 @@ class TestCanvasBrushEdit(unittest.TestCase):
         self.assertEqual(shape.points, original_points)
         self.assertIsNone(shape.mask)
 
-    def test_right_click_exits_on_release(self):
+    def test_middle_click_exits_on_release_before_pan_handler(self):
         self.make_shape(
             "polygon",
             [(10.0, 10.0), (50.0, 10.0), (50.0, 50.0), (10.0, 50.0)],
@@ -240,25 +243,84 @@ class TestCanvasBrushEdit(unittest.TestCase):
             QtCore.QEvent.Type.MouseButtonPress,
             QtCore.QPointF(20.0, 20.0),
             QtCore.QPointF(20.0, 20.0),
-            QtCore.Qt.MouseButton.RightButton,
-            QtCore.Qt.MouseButton.RightButton,
+            QtCore.Qt.MouseButton.MiddleButton,
+            QtCore.Qt.MouseButton.MiddleButton,
             QtCore.Qt.KeyboardModifier.NoModifier,
         )
         release = QtGui.QMouseEvent(
             QtCore.QEvent.Type.MouseButtonRelease,
             QtCore.QPointF(20.0, 20.0),
             QtCore.QPointF(20.0, 20.0),
-            QtCore.Qt.MouseButton.RightButton,
+            QtCore.Qt.MouseButton.MiddleButton,
             QtCore.Qt.MouseButton.NoButton,
             QtCore.Qt.KeyboardModifier.NoModifier,
         )
 
-        self.assertTrue(
-            self.canvas._brush_mouse_press(press, QtCore.QPointF(20.0, 20.0))
-        )
+        self.canvas.mousePressEvent(press)
         self.assertTrue(self.canvas.is_brush_mode)
-        self.assertTrue(self.canvas._brush_mouse_release(release))
+        self.assertIsNone(self.canvas._mouse_pan_point)
+        self.canvas.mouseReleaseEvent(release)
         self.assertFalse(self.canvas.is_brush_mode)
+        self.assertIsNone(self.canvas._mouse_pan_point)
+
+    def brush_stroke(self, button, modifiers=QtCore.Qt.KeyboardModifier.NoModifier):
+        for kind, point, buttons in (
+            (QtCore.QEvent.Type.MouseButtonPress, (25, 12), button),
+            (QtCore.QEvent.Type.MouseMove, (40, 12), button),
+            (QtCore.QEvent.Type.MouseButtonRelease, (40, 12), QtCore.Qt.MouseButton.NoButton),
+        ):
+            event = QtGui.QMouseEvent(
+                kind, QtCore.QPointF(*point), QtCore.QPointF(*point),
+                QtCore.Qt.MouseButton.NoButton if kind == QtCore.QEvent.Type.MouseMove else button,
+                buttons, modifiers,
+            )
+            {
+                QtCore.QEvent.Type.MouseButtonPress: self.canvas.mousePressEvent,
+                QtCore.QEvent.Type.MouseMove: self.canvas.mouseMoveEvent,
+                QtCore.QEvent.Type.MouseButtonRelease: self.canvas.mouseReleaseEvent,
+            }[kind](event)
+
+    def test_right_erase_matches_ctrl_left_and_remains_editable(self):
+        shape = self.make_shape(
+            'polygon', [(10, 10), (50, 10), (50, 50), (10, 50)],
+        )
+        self.canvas.set_brush_mode(True)
+        self.canvas.brush_radius = 5
+        baseline = shape.mask.copy()
+        self.brush_stroke(
+            QtCore.Qt.MouseButton.LeftButton, QtCore.Qt.KeyboardModifier.ControlModifier,
+        )
+        ctrl_erased = shape.mask.copy()
+        self.canvas.brush_undo()
+        self.assertTrue(np.array_equal(shape.mask, baseline))
+        # Brush buttons take precedence even if right is configured as pan.
+        self.canvas.mouse_config['pan_button'] = 'Right'
+        with patch.object(self.canvas.menus[0], 'exec') as menu:
+            self.brush_stroke(QtCore.Qt.MouseButton.RightButton)
+            menu.assert_not_called()
+        self.assertTrue(np.array_equal(shape.mask, ctrl_erased))
+        self.assertLess(np.count_nonzero(shape.mask), np.count_nonzero(baseline))
+        self.assertTrue(self.canvas.is_brush_mode)
+        self.assertIsNone(self.canvas._mouse_pan_point)
+        self.assertFalse(self.canvas._point_undo_timer.isActive())
+        self.assertTrue(self.canvas.brush_can_undo())
+        self.canvas.brush_undo()
+        self.assertTrue(np.array_equal(shape.mask, baseline))
+
+    def test_middle_finish_commits_erasure_and_global_undo_restores_original(self):
+        shape = self.make_shape(
+            'polygon', [(10, 10), (50, 10), (50, 50), (10, 50)],
+        )
+        original = list(shape.points)
+        self.canvas.set_brush_mode(True)
+        self.canvas.brush_radius = 5
+        self.brush_stroke(QtCore.Qt.MouseButton.RightButton)
+        self.brush_stroke(QtCore.Qt.MouseButton.MiddleButton)
+        self.assertFalse(self.canvas.is_brush_mode)
+        self.assertNotEqual(shape.points, original)
+        self.assertTrue(self.canvas.is_shape_restorable)
+        self.canvas.restore_shape()
+        self.assertEqual(self.canvas.shapes[0].points, original)
 
     def test_undo_snapshots_respect_memory_limit(self):
         shape = self.make_shape(

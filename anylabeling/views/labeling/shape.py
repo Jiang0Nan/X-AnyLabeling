@@ -686,8 +686,13 @@ class Shape:
         if self.shape_type == "cuboid":
             point = self.get_cuboid_control_point(i)
         else:
-            point = self.points[i]
+            # A brush edit can replace a contour while a hover event still
+            # refers to the old vertex index.  Treat that index as stale
+            # instead of allowing a repaint to raise IndexError.
+            point = self.points[i] if 0 <= i < len(self.points) else None
         if point is None:
+            if i == self._highlight_index:
+                self.highlight_clear()
             return
         if i == self._highlight_index:
             size, shape = self._highlight_settings[self._highlight_mode]

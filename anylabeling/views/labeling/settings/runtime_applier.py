@@ -92,6 +92,7 @@ class SettingsRuntimeApplier:
             "shortcuts.create_point": self._widget.actions.create_point_mode,
             "shortcuts.create_linestrip": self._widget.actions.create_line_strip_mode,
             "shortcuts.edit_polygon": self._widget.actions.edit_mode,
+            "shortcuts.edit_brush_mode": self._widget.actions.edit_brush_mode,
             "shortcuts.delete_polygon": self._widget.actions.delete,
             "shortcuts.duplicate_polygon": self._widget.actions.duplicate,
             "shortcuts.copy_polygon": self._widget.actions.copy,
@@ -116,6 +117,7 @@ class SettingsRuntimeApplier:
             "shortcuts.show_linking": self._widget.actions.show_linking,
             "shortcuts.show_attributes": self._widget.actions.show_attributes,
             "shortcuts.union_selected_shapes": self._widget.actions.union_selection,
+            "shortcuts.split_polygon": self._widget.actions.split_polygon_mode,
             "shortcuts.toggle_auto_use_last_label": self._widget.actions.auto_use_last_label_mode,
             "shortcuts.toggle_auto_use_last_gid": self._widget.actions.auto_use_last_gid_mode,
             "shortcuts.toggle_visibility_shapes": self._widget.actions.visibility_shapes_mode,
@@ -189,6 +191,7 @@ class SettingsRuntimeApplier:
             value = self._widget._config.get("shortcuts", {}).get(short_key)
             self._set_action_shortcut(action, value)
         self.update_zoom_shortcut_hint()
+        self.apply_mouse_settings()
 
     def update_zoom_shortcut_hint(self) -> None:
         zoom_in = self.shortcut_value_to_text(
@@ -206,11 +209,24 @@ class SettingsRuntimeApplier:
                 )
             ).format(
                 utils.fmt_shortcut(combo or "-"),
-                utils.fmt_shortcut(self._widget.tr("Ctrl+Wheel")),
+                utils.fmt_shortcut(
+                    self._widget.tr(
+                        "Wheel"
+                        if self._widget._config["canvas"]
+                        .get("mouse", {})
+                        .get("wheel_action", "Zoom")
+                        == "Zoom"
+                        else "Ctrl+Wheel"
+                    )
+                ),
             )
         )
 
     def apply_change(self, key: str, value: Any) -> None:
+        if key.startswith("canvas.mouse."):
+            self.apply_mouse_settings()
+            self.update_zoom_shortcut_hint()
+            return
         if key == "font_family":
             apply_application_font(value)
             return
@@ -314,6 +330,14 @@ class SettingsRuntimeApplier:
             self._widget._config["canvas"]["num_backups"]
         )
         self._widget.canvas.update()
+
+    def apply_mouse_settings(self) -> None:
+        self._widget.canvas.mouse_config = dict(
+            self._widget._config["canvas"].get("mouse", {})
+        )
+        self._widget.canvas.undo_point_binding = self._widget._config[
+            "shortcuts"
+        ].get("undo_last_point")
 
     def apply_canvas_wheel_edit(self) -> None:
         wheel_config = self._widget._config["canvas"][
@@ -519,6 +543,8 @@ class SettingsRuntimeApplier:
         if action is None:
             return
         self._set_action_shortcut(action, value)
+        if key == "shortcuts.undo_last_point":
+            self._widget.canvas.undo_point_binding = value
         if key in {"shortcuts.zoom_in", "shortcuts.zoom_out"}:
             self.update_zoom_shortcut_hint()
         self._widget.auto_labeling_widget.update_shortcut_button_texts(
@@ -551,15 +577,21 @@ class SettingsRuntimeApplier:
         button.click()
 
     def _set_action_shortcut(self, action: QtGui.QAction, value: Any) -> None:
-        if isinstance(value, (list, tuple)):
+        action.setProperty(
+            "mouseShortcutText", "鼠标右键" if value == "MouseRight" else ""
+        )
+        if value == "MouseRight":
+            action.setShortcuts([])
+        elif isinstance(value, (list, tuple)):
             shortcuts = [QtGui.QKeySequence(str(v)) for v in value if v]
             action.setShortcuts(shortcuts)
-            return
-        if value in (None, ""):
+        elif value in (None, ""):
             action.setShortcuts([])
             action.setShortcut(QtGui.QKeySequence())
-            return
-        action.setShortcut(QtGui.QKeySequence(str(value)))
+        else:
+            action.setShortcut(QtGui.QKeySequence(str(value)))
+        # Dynamic mouse properties do not emit QAction.changed by themselves.
+        action.changed.emit()
 
     def _refresh_label_item_colors(self) -> None:
         for item in self._widget.label_list:

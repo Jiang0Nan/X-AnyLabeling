@@ -407,6 +407,8 @@ class LabelingWidget(LabelDialog):
             epsilon=self._config["canvas"]["epsilon"],
             double_click=self._config["canvas"]["double_click"],
             num_backups=self._config["canvas"]["num_backups"],
+            mouse=self._config["canvas"].get("mouse", {}),
+            undo_point_binding=self._config["shortcuts"].get("undo_last_point"),
             wheel_rectangle_editing=self._config["canvas"][
                 "wheel_rectangle_editing"
             ],
@@ -423,6 +425,7 @@ class LabelingWidget(LabelDialog):
             ),
         )
         self.canvas.zoom_request.connect(self.zoom_request)
+        self.canvas.zoom_request_factor.connect(self.zoom_request_factor)
 
         # Compare view support
         self.compare_view_manager = CompareViewManager(self.canvas, self)
@@ -487,8 +490,13 @@ class LabelingWidget(LabelDialog):
         self.canvas.drawing_polygon.connect(self.toggle_drawing_sensitive)
         self.canvas.edit_label_requested.connect(self.edit_label)
         # Keep the brush-edit toggle in sync when the canvas exits brush
-        # mode on its own (e.g. via a right-click).
+        # mode on its own (e.g. via a middle-click).
         self.canvas.brush_mode_changed.connect(self.on_brush_mode_changed)
+        self.canvas.polygon_split.connect(self.on_canvas_polygon_split)
+        self.canvas.polygon_split_mode_changed.connect(
+            self.on_polygon_split_mode_changed
+        )
+        self.canvas.polygon_split_failed.connect(self.status)
         self.canvas.brush_history_changed.connect(
             lambda can_undo: self.actions.undo.setEnabled(can_undo)
         )
@@ -898,8 +906,7 @@ class LabelingWidget(LabelDialog):
             shortcuts.get("edit_brush_mode", "Shift+B"),
             "edit_brush",
             self.tr(
-                "Select one polygon, then paint to add, hold Ctrl to erase, "
-                "and scroll to resize the brush"
+                "选中一个多边形：左键涂抹添加，右键涂抹擦除（也支持Ctrl＋左键），中键完成；Esc取消"
             ),
             enabled=False,
             checkable=True,
@@ -959,7 +966,7 @@ class LabelingWidget(LabelDialog):
             self.canvas.undo_last_point,
             shortcuts["undo_last_point"],
             "undo",
-            self.tr("Undo last drawn point"),
+            self.tr("撤销最后绘制的点；绑定鼠标右键时，长按可连续撤点"),
             enabled=False,
         )
         remove_point = action(
@@ -1073,6 +1080,17 @@ class LabelingWidget(LabelDialog):
             ),
             enabled=False,
         )
+        split_polygon_mode = action(
+            self.tr("切分对象"),
+            self.toggle_polygon_split_mode,
+            shortcuts.get("split_polygon"),
+            tip=self.tr(
+                "进入编辑后点击对象；单击加切割点或按住拖动画线，完整切成两块"
+            ),
+            checkable=True,
+            enabled=False,
+        )
+        split_polygon_mode.setIcon(utils.new_icon("scissors", "svg"))
         toggle_shape_lock = action(
             self.tr("Lock Shape"),
             self.toggle_selected_shapes_lock,
@@ -1789,6 +1807,7 @@ class LabelingWidget(LabelDialog):
             visibility_shapes_mode=visibility_shapes_mode,
             run_all_images=run_all_images,
             union_selection=union_selection,
+            split_polygon_mode=split_polygon_mode,
             delete=delete,
             edit=edit,
             duplicate=duplicate,
@@ -1924,6 +1943,7 @@ class LabelingWidget(LabelDialog):
                 copy_coordinates,
                 remove_point,
                 union_selection,
+                split_polygon_mode,
                 None,
                 keep_prev_mode,
                 auto_use_last_label_mode,
@@ -1951,6 +1971,7 @@ class LabelingWidget(LabelDialog):
                 None,
                 copy_coordinates,
                 union_selection,
+                split_polygon_mode,
                 duplicate,
                 copy,
                 paste,
@@ -1984,6 +2005,7 @@ class LabelingWidget(LabelDialog):
                 digit_shortcut_9,
                 edit_mode,
                 brightness_contrast,
+                split_polygon_mode,
                 toggle_annotation_checked,
                 shape_manager,
                 loop_thru_labels,
@@ -2221,9 +2243,8 @@ class LabelingWidget(LabelDialog):
         )
 
         self.tools = self.toolbar("Tools")
-        # Menu buttons on Left
+        # Five groups: files, creation, editing, view, and AI/extensions.
         self.actions.tool = (
-            # open_,
             opendir,
             open_next_image,
             open_prev_image,
@@ -2233,32 +2254,35 @@ class LabelingWidget(LabelDialog):
             create_mode,
             self.actions.create_brush_polygon_mode,
             self.actions.create_rectangle_mode,
-            self.actions.create_cuboid_mode,
-            self.actions.create_rotation_mode,
-            self.actions.create_quadrilateral_mode,
-            self.actions.create_circle_mode,
-            self.actions.create_line_mode,
             self.actions.create_point_mode,
             self.actions.create_line_strip_mode,
+            self.actions.create_line_mode,
+            self.actions.create_circle_mode,
+            self.actions.create_rotation_mode,
+            self.actions.create_quadrilateral_mode,
+            self.actions.create_cuboid_mode,
             None,
-            edit_brush_mode,
             edit_mode,
+            edit_brush_mode,
+            union_selection,
+            split_polygon_mode,
             delete,
+            undo_last_point,
             undo,
+            None,
             loop_thru_labels,
             loop_select_labels,
             select_toggle_shapes,
-            run_all_images,
-            toggle_auto_labeling_widget,
+            fit_width,
+            zoom,
             None,
+            toggle_auto_labeling_widget,
+            run_all_images,
             open_chatbot,
             open_vqa,
             open_image_classifier,
             open_video_classifier,
             open_paddleocr,
-            None,
-            fit_width,
-            zoom,
         )
 
         layout = QHBoxLayout()
@@ -2740,6 +2764,12 @@ class LabelingWidget(LabelDialog):
         )
 
     def _space_pan_tip_message(self):
+        mouse = self._config["canvas"].get("mouse", {})
+        button = {"Middle": "中键", "Right": "右键"}.get(
+            mouse.get("pan_button", "Middle")
+        )
+        if button:
+            return f"按住鼠标{button}拖动可平移画布。"
         return self.tr(
             "Tip: Hold Space and drag with the left mouse button to pan the canvas temporarily."
         )
@@ -3006,6 +3036,9 @@ class LabelingWidget(LabelDialog):
             action.setEnabled(value)
         for action in self.actions.on_load_active:
             action.setEnabled(value)
+        split_action = getattr(self.actions, "split_polygon_mode", None)
+        if split_action is not None:
+            split_action.setEnabled(value and self.canvas._has_valid_pixmap())
         if value:
             self._sync_brush_polygon_action_state()
         if not value:
@@ -3149,6 +3182,7 @@ class LabelingWidget(LabelDialog):
 
     # Callbacks
     def undo_shape_edit(self):
+        self.canvas.cancel_polygon_split()
         # In brush-edit mode, undo reverts the last brush stroke instead of
         # the global shape history.
         if getattr(self.canvas, "is_brush_mode", False):
@@ -3631,13 +3665,23 @@ class LabelingWidget(LabelDialog):
     def toggle_drawing_sensitive(self, drawing=True):
         """Toggle drawing sensitive.
 
-        In the middle of drawing, toggling between modes should be disabled.
+        Keep tool switching available while a draft is active.  The canvas
+        discards the unfinished draft when the tool changes.
         """
-        self.actions.edit_mode.setEnabled(not drawing)
+        has_image = (
+            self.canvas.pixmap is not None
+            and not self.canvas.pixmap.isNull()
+        )
+        self.actions.edit_mode.setEnabled(
+            has_image and (drawing or not self.canvas.editing())
+        )
         self.actions.undo_last_point.setEnabled(drawing)
         self.actions.undo.setEnabled(not drawing)
         self.actions.delete.setEnabled(not drawing)
         self.actions.union_selection.setEnabled(not drawing)
+        split_action = getattr(self.actions, "split_polygon_mode", None)
+        if split_action is not None:
+            split_action.setEnabled(has_image)
         self.update_labeling_instruction()
 
     def create_digit_mode(self, digit_num):
@@ -3664,6 +3708,7 @@ class LabelingWidget(LabelDialog):
         disable_auto_labeling=True,
         preserve_brush_mode=False,
         save_last_create_mode=True,
+        brush_drawing=False,
     ):
         if not preserve_brush_mode:
             if getattr(self.canvas, "is_brush_mode", False):
@@ -3682,9 +3727,11 @@ class LabelingWidget(LabelDialog):
         if not edit:
             self.set_text_editing(False)
 
-        self.canvas.set_editing(edit)
-        self.canvas.create_mode = create_mode
-        self.canvas._brush_drawing = False
+        self.canvas.set_drawing_tool(
+            create_mode,
+            brush_drawing=brush_drawing,
+            editing=edit,
+        )
         if (
             save_last_create_mode
             and not edit
@@ -3717,6 +3764,9 @@ class LabelingWidget(LabelDialog):
         else:
             self.hide_attributes_panel()
             self.actions.union_selection.setEnabled(False)
+            split_action = getattr(self.actions, "split_polygon_mode", None)
+            if split_action is not None:
+                split_action.setEnabled(self.canvas._has_valid_pixmap())
             self.actions.delete.setEnabled(True)
             create_actions = {
                 "polygon": self.actions.create_mode,
@@ -3742,6 +3792,10 @@ class LabelingWidget(LabelDialog):
             self.actions.create_point_mode.setEnabled(True)
             self.actions.create_line_strip_mode.setEnabled(True)
             create_actions[create_mode].setEnabled(False)
+        if edit:
+            split_action = getattr(self.actions, "split_polygon_mode", None)
+            if split_action is not None:
+                split_action.setEnabled(self.canvas._has_valid_pixmap())
         self.actions.edit_mode.setEnabled(not edit)
         self.update_labeling_instruction()
 
@@ -3758,8 +3812,9 @@ class LabelingWidget(LabelDialog):
         ):
             self.toggle_draw_mode(True)
             return
-        self.toggle_draw_mode(False, create_mode="polygon")
-        self.canvas._brush_drawing = True
+        self.toggle_draw_mode(
+            False, create_mode="polygon", brush_drawing=True
+        )
         self.actions.create_mode.setEnabled(True)
         self.actions.create_brush_polygon_mode.setEnabled(False)
         if (
@@ -3779,9 +3834,9 @@ class LabelingWidget(LabelDialog):
             self.actions.create_brush_polygon_mode.setEnabled(False)
 
     def _restore_brush_polygon_drawing_state(self):
-        self.canvas.set_editing(False)
-        self.canvas.create_mode = "polygon"
-        self.canvas._brush_drawing = True
+        self.canvas.set_drawing_tool(
+            "polygon", brush_drawing=True, editing=False
+        )
         self.actions.create_mode.setEnabled(True)
         self.actions.create_brush_polygon_mode.setEnabled(False)
         self.update_labeling_instruction()
@@ -3813,11 +3868,6 @@ class LabelingWidget(LabelDialog):
             ):
                 self.actions.edit_brush_mode.setChecked(False)
                 return
-            if self.canvas.current is not None:
-                self.canvas.current = None
-                self.canvas.set_hiding(False)
-                self.canvas.drawing_polygon.emit(False)
-                self.canvas.update()
             self.toggle_draw_mode(True, preserve_brush_mode=True)
             self.set_text_editing(True)
             self.canvas.set_brush_mode(True)
@@ -3828,10 +3878,55 @@ class LabelingWidget(LabelDialog):
             self.canvas.set_brush_mode(False)
         self.update_labeling_instruction()
 
+    def toggle_polygon_split_mode(self, enabled):
+        if enabled:
+            self.toggle_draw_mode(True)
+            self.set_text_editing(True)
+        self.canvas.set_polygon_split_mode(enabled)
+        if self.canvas.is_polygon_split_mode:
+            self.status(
+                self.tr("先点击对象，再单击加切割点或按住拖动；未切透可继续，右键撤点，Esc取消。")
+            )
+
+    def on_polygon_split_mode_changed(self, enabled):
+        action = self.actions.split_polygon_mode
+        blocker = QtCore.QSignalBlocker(action)
+        action.setChecked(enabled)
+        del blocker
+
+    def on_canvas_polygon_split(self, original, children):
+        self._no_selection_slot = True
+        # Removing a row also emits the custom reorder signal. Rebuilding the
+        # canvas from the temporarily incomplete list would erase the split
+        # and add a second undo entry. Keep normal model notifications alive.
+        self.label_list.item_dropped.disconnect(self.label_order_changed)
+        try:
+            item = self.label_list.find_item_by_shape(original)
+            row = item.row() if item is not None else len(self.label_list)
+            if item is not None:
+                self.label_list.remove_item(item)
+            for offset, child in enumerate(children):
+                self.add_label(child, update_last_label=False, refresh_filters=False)
+                model = self.label_list.model()
+                child_item = self.label_list.find_item_by_shape(child)
+                destination = row + offset
+                if child_item.row() != destination:
+                    model.insertRow(destination, model.takeRow(child_item.row()))
+        finally:
+            self.label_list.item_dropped.connect(self.label_order_changed)
+            self._no_selection_slot = False
+        self._refresh_shape_filters()
+        self.actions.undo.setEnabled(self.canvas.is_shape_restorable)
+        self.set_dirty()
+        self.status(self.tr("已切分成两个对象，可撤销恢复原对象。"))
+
     def on_brush_mode_changed(self, enabled: bool) -> None:
         """Synchronize brush action and lock the active shape selection."""
         self.actions.edit_brush_mode.setChecked(enabled)
         self.label_list.setEnabled(not enabled)
+        split_action = getattr(self.actions, "split_polygon_mode", None)
+        if split_action is not None:
+            split_action.setEnabled(self.canvas._has_valid_pixmap())
 
     def update_file_menu(self):
         current = self.filename
@@ -4867,6 +4962,25 @@ class LabelingWidget(LabelDialog):
             and not selected_shapes[0].locked
         )
         self.actions.edit_brush_mode.setEnabled(can_brush_edit)
+        split_action = getattr(self.actions, "split_polygon_mode", None)
+        if split_action is not None:
+            split_action.setEnabled(self.canvas._has_valid_pixmap())
+        if (
+            getattr(self.canvas, "is_polygon_split_mode", False)
+            and selected_shapes != [self.canvas._polygon_split_target]
+        ):
+            target = (
+                selected_shapes[0]
+                if len(selected_shapes) == 1
+                and selected_shapes[0].shape_type == "polygon"
+                and not selected_shapes[0].locked
+                else None
+            )
+            self.canvas._polygon_split_target = target
+            self.canvas._polygon_split_stroke = []
+            self.canvas._polygon_split_pressed = False
+            self.canvas._polygon_split_gesture_start = None
+            self.canvas._polygon_split_preview = None
         self.actions.union_selection.setEnabled(
             not has_locked
             and not all(value > 0 for value in allow_merge_shape_type.values())
@@ -5410,8 +5524,14 @@ class LabelingWidget(LabelDialog):
                         self.update_attributes(i)
                         break
         else:
+            keep_completed_shape = self.canvas.create_mode not in [
+                "polygon",
+                "linestrip",
+            ]
             self.canvas.undo_last_line()
             self.canvas.shapes_backups.pop()
+            if keep_completed_shape:
+                self.set_dirty()
 
     def show_shape(self, shape_height, shape_width, pos):
         """Display annotation width and height while hovering inside.
@@ -5695,6 +5815,10 @@ class LabelingWidget(LabelDialog):
 
     def scroll_request(self, delta, orientation, mode):
         scroll_bar = self.scroll_bars[orientation]
+        if mode == 2:
+            value = scroll_bar.value() + delta
+            self.set_scroll(orientation, value)
+            return
         units = -delta * (0.1 if mode == 0 else 1)
         step = scroll_bar.singleStep() if mode == 0 else scroll_bar.maximum()
         value = scroll_bar.value() + step * units
@@ -5744,6 +5868,47 @@ class LabelingWidget(LabelDialog):
                 Qt.Orientation.Vertical,
                 self.scroll_bars[Qt.Orientation.Vertical].value() + y_shift,
             )
+
+    def zoom_request_factor(self, factor, pos):
+        """Zoom by an arbitrary scale factor while keeping ``pos`` fixed.
+
+        Used by the canvas' two-finger touch pinch. The anchor handling
+        mirrors ``zoom_request`` so wheel/tablet zooming is unaffected.
+
+        Args:
+            factor: Target zoom multiplier, e.g. ``1.05`` for zoom in.
+            pos: Anchor point in canvas coordinates.
+        """
+        try:
+            factor = float(factor)
+        except (TypeError, ValueError):
+            return
+        if factor <= 0:
+            return
+        current = self.zoom_widget.value()
+        target = int(round(current * factor))
+        target = max(
+            self.zoom_widget.minimum(),
+            min(self.zoom_widget.maximum(), target),
+        )
+        if target == current:
+            return
+        canvas_width_old = self.canvas.width()
+        self.set_zoom(target)
+        canvas_width_new = self.canvas.width()
+        if canvas_width_old == canvas_width_new:
+            return
+        canvas_scale_factor = canvas_width_new / canvas_width_old
+        x_shift = round(pos.x() * canvas_scale_factor - pos.x())
+        y_shift = round(pos.y() * canvas_scale_factor - pos.y())
+        self.set_scroll(
+            Qt.Orientation.Horizontal,
+            self.scroll_bars[Qt.Orientation.Horizontal].value() + x_shift,
+        )
+        self.set_scroll(
+            Qt.Orientation.Vertical,
+            self.scroll_bars[Qt.Orientation.Vertical].value() + y_shift,
+        )
 
     def set_fit_window(self, value=True):
         if value:

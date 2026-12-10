@@ -153,6 +153,6 @@ class TestLabelWidgetBrushMode(unittest.TestCase):
         LabelingWidget._set_brush_polygon_mode(widget)
 
         widget.toggle_draw_mode.assert_called_once_with(
-            False, create_mode="polygon"
+            False, create_mode="polygon", brush_drawing=True
         )
         self.assertTrue(widget.canvas._brush_drawing)

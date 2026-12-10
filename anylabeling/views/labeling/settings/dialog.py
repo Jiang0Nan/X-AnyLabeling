@@ -1107,6 +1107,14 @@ class SettingsDialog(QtWidgets.QDialog):
         self._register_wheel_block(editor)
         for option in field.options:
             text = self.tr("None") if option is None else str(option)
+            if field.key.startswith("canvas.mouse."):
+                text = {
+                    "Middle": "鼠标中键",
+                    "Right": "鼠标右键",
+                    "None": "禁用",
+                    "Zoom": "放大 / 缩小",
+                    "Scroll": "滚动 / 工具原有操作",
+                }.get(option, text)
             editor.addItem(text, option)
         self._prepare_combo_popup(editor)
         editor.currentIndexChanged.connect(
@@ -1345,6 +1353,7 @@ class SettingsDialog(QtWidgets.QDialog):
         editor = ShortcutLineEditor(
             allow_none=field.allow_none,
             allow_multiple=field.key == "shortcuts.zoom_in",
+            allow_mouse=field.key == "shortcuts.undo_last_point",
             parent=self.content_body,
         )
         editor.setFixedWidth(244)
@@ -1386,6 +1395,7 @@ class SettingsDialog(QtWidgets.QDialog):
     def _shortcut_usage_hint(self, key: str) -> str | None:
         # Concise usage hints for AI shortcut bindings.
         hints = {
+            "shortcuts.undo_last_point": "绘制时撤销最后一个点。在右侧输入框按鼠标右键可绑定右键，也可录入键盘快捷键。",
             "shortcuts.auto_run": self.tr(
                 "Usually used to enable batch labeling mode."
             ),

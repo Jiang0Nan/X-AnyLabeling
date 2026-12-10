@@ -84,6 +84,24 @@ class SettingsController(QtCore.QObject):
             raise KeyError(key)
         field = self._field_map[key]
         normalized = self._validate_and_normalize(field, value)
+        if (
+            key == "canvas.mouse.pan_button"
+            and normalized == "Right"
+            and self._working_config.get("shortcuts", {}).get(
+                "undo_last_point"
+            )
+            == "MouseRight"
+        ) or (
+            key == "shortcuts.undo_last_point"
+            and normalized == "MouseRight"
+            and self._working_config.get("canvas", {})
+            .get("mouse", {})
+            .get("pan_button")
+            == "Right"
+        ):
+            raise SettingsValidationError(
+                "鼠标右键已绑定其他操作，请先修改或清除该绑定。"
+            )
         old_value = copy.deepcopy(self.get_value(key))
         if old_value == normalized:
             return False
@@ -325,6 +343,11 @@ class SettingsController(QtCore.QObject):
             return result
 
         if control == "shortcut":
+            if field.key == "shortcuts.undo_last_point" and value in (
+                "MouseRight",
+                "鼠标右键",
+            ):
+                return "MouseRight"
             normalized = self._normalize_shortcut_value(value)
             if normalized is None:
                 return None
@@ -343,6 +366,8 @@ class SettingsController(QtCore.QObject):
         )
 
     def _normalize_shortcut_value(self, value: Any) -> str | None:
+        if value == "MouseRight":
+            return "MouseRight"
         if value in (None, ""):
             return None
         if isinstance(value, (list, tuple)):

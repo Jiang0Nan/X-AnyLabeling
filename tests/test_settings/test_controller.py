@@ -45,6 +45,24 @@ class TestSettingsController(unittest.TestCase):
     def tearDown(self):
         self.controller.flush()
 
+    def test_mouse_binding_survives_keyboard_customization_and_save(self):
+        self.assertEqual(
+            self.controller.get_value("shortcuts.undo_last_point"),
+            "MouseRight",
+        )
+        self.controller.update_field("shortcuts.undo_last_point", "Ctrl+Z")
+        self.controller.update_field("canvas.mouse.pan_button", "Right")
+        with self.assertRaises(SettingsValidationError):
+            self.controller.update_field(
+                "shortcuts.undo_last_point", "MouseRight"
+            )
+        self.controller.update_field("canvas.mouse.pan_button", "Middle")
+        self.controller.update_field("shortcuts.undo_last_point", "MouseRight")
+        self.controller.flush()
+        self.assertEqual(
+            self.saved[-1]["shortcuts"]["undo_last_point"], "MouseRight"
+        )
+
     def test_numeric_validation_and_apply(self):
         old_value = self.controller.get_value("canvas.epsilon")
         with self.assertRaises(SettingsValidationError):
