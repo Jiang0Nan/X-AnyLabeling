@@ -175,6 +175,29 @@ class TestCanvasPolygonSplit(unittest.TestCase):
         self.assertEqual(len(emitted), 1)
         self.assertTrue(self.canvas.is_shape_restorable)
 
+    def test_completed_cut_selects_only_smaller_piece(self):
+        for x in (30, 70, 50):
+            with self.subTest(cut_x=x):
+                self.canvas.load_shapes([self.shape])
+                self.select_shapes([self.shape])
+                self.set_stroke([(x, 0), (x, 100)])
+
+                self.canvas._finish_polygon_split()
+
+                children = self.canvas.shapes
+                self.assertEqual(len(children), 2)
+                selected = self.canvas.selected_shapes
+                self.assertEqual(len(selected), 1)
+                self.assertTrue(selected[0].selected)
+                areas = {
+                    id(child): Polygon(
+                        [(p.x(), p.y()) for p in child.points]
+                    ).area
+                    for child in children
+                }
+                self.assertEqual(areas[id(selected[0])], min(areas.values()))
+                self.assertEqual(sum(child.selected for child in children), 1)
+
     def test_incomplete_cut_leaves_original_in_place_and_mode_ready(self):
         failures = []
         self.canvas.polygon_split_failed.connect(failures.append)

@@ -576,10 +576,10 @@ class Shape:
                 self.draw_vertex(vrtx_path, 0, True)
             else:
                 line_path.moveTo(self.points[0])
-                # Uncommenting the following line will draw 2 paths
-                # for the 1st vertex, and make it non-filled, which
-                # may be desirable.
-                self.draw_vertex(vrtx_path, 0)
+                # Keep the start visible while drawing. Completed polygons
+                # show vertices only when selected, including the start.
+                if not self.is_closed() and not self.selected:
+                    self.draw_vertex(vrtx_path, 0)
 
                 for i, p in enumerate(self.points):
                     line_path.lineTo(p)
@@ -802,6 +802,8 @@ class Shape:
             path = QtGui.QPainterPath(self.points[0])
             for p in self.points[1:]:
                 path.lineTo(p)
+            if self.shape_type == "polygon" and self.is_closed():
+                path.closeSubpath()
         return path
 
     def bounding_rect(self):

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import sys
 from typing import Any
 
 from PyQt6 import QtCore, QtGui, QtWidgets
@@ -17,6 +18,28 @@ def _pick_native_color(
     show_alpha: bool = True,
 ) -> QtGui.QColor:
     anchor = parent.window() if parent is not None else None
+    if sys.platform == "darwin":
+        # Keep the picker owned by Settings. Its frameless/translucent window
+        # cannot safely use the detached native macOS color panel below.
+        dialog = QtWidgets.QColorDialog(anchor)
+        dialog.setOption(
+            QtWidgets.QColorDialog.ColorDialogOption.DontUseNativeDialog
+        )
+        dialog.setOption(
+            QtWidgets.QColorDialog.ColorDialogOption.ShowAlphaChannel,
+            show_alpha,
+        )
+        dialog.setWindowModality(QtCore.Qt.WindowModality.WindowModal)
+        dialog.setStyleSheet("QColorDialog { background: palette(window); }")
+        if initial is not None:
+            dialog.setCurrentColor(initial)
+        try:
+            if dialog.exec() == QtWidgets.QDialog.DialogCode.Accepted:
+                return dialog.selectedColor()
+            return QtGui.QColor()
+        finally:
+            dialog.deleteLater()
+
     dialog_parent = anchor
     if dialog_parent is not None:
         translucent = dialog_parent.testAttribute(

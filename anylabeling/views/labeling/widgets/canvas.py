@@ -8,6 +8,7 @@ import numpy as np
 from PyQt6 import QtCore, QtGui, QtWidgets
 from PyQt6.QtCore import Qt, QTimer
 from PyQt6.QtGui import QWheelEvent
+from shapely.geometry import Polygon
 
 from anylabeling.services.auto_labeling.types import AutoLabelingMode
 from anylabeling.views.labeling.logger import logger
@@ -765,7 +766,13 @@ class Canvas(
         self._hovered_group_id = None
         self.store_shapes()
         self.polygon_split.emit(target, children)
-        self.select_shapes(children)
+        smaller = min(
+            children,
+            key=lambda shape: Polygon(
+                [(point.x(), point.y()) for point in shape.points]
+            ).area,
+        )
+        self.select_shapes([smaller])
         self.update()
 
     def _choose_polygon_split_target(self, shape):
