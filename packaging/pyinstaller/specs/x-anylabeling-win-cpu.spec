@@ -181,7 +181,7 @@ exe = EXE(
     a.binaries,
     a.zipfiles,
     a.datas,
-    name='复迪脉手术视频标注软件v3.1.1',
+    name='复迪脉手术视频标注软件v3.3',
     debug=False,
     strip=False,    upx=False,
     runtime_tmpdir=None,
@@ -190,7 +190,7 @@ exe = EXE(
 )
 app = BUNDLE(
     exe,
-    name='复迪脉手术视频标注软件v3.1.1',
+    name='复迪脉手术视频标注软件v3.3',
     icon=_p('anylabeling', 'resources', 'images', 'icon.ico'),
     bundle_identifier=None,
     info_plist={'NSHighResolutionCapable': 'True'},
