@@ -2050,7 +2050,15 @@ class SettingsDialog(QtWidgets.QDialog):
         self.status_label.setStyleSheet(f"color: {color};")
         self.status_label.setText(text)
 
+    def done(self, result: int) -> None:
+        if self.property("settingsColorPickerActive"):
+            return
+        super().done(result)
+
     def closeEvent(self, event: QtGui.QCloseEvent) -> None:
+        if self.property("settingsColorPickerActive"):
+            event.ignore()
+            return
         self._controller.close_session()
         self._dirty_primaries.clear()
         self.shortcuts_save_button.setEnabled(False)

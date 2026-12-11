@@ -18,28 +18,6 @@ def _pick_native_color(
     show_alpha: bool = True,
 ) -> QtGui.QColor:
     anchor = parent.window() if parent is not None else None
-    if sys.platform == "darwin":
-        # Keep the picker owned by Settings. Its frameless/translucent window
-        # cannot safely use the detached native macOS color panel below.
-        dialog = QtWidgets.QColorDialog(anchor)
-        dialog.setOption(
-            QtWidgets.QColorDialog.ColorDialogOption.DontUseNativeDialog
-        )
-        dialog.setOption(
-            QtWidgets.QColorDialog.ColorDialogOption.ShowAlphaChannel,
-            show_alpha,
-        )
-        dialog.setWindowModality(QtCore.Qt.WindowModality.WindowModal)
-        dialog.setStyleSheet("QColorDialog { background: palette(window); }")
-        if initial is not None:
-            dialog.setCurrentColor(initial)
-        try:
-            if dialog.exec() == QtWidgets.QDialog.DialogCode.Accepted:
-                return dialog.selectedColor()
-            return QtGui.QColor()
-        finally:
-            dialog.deleteLater()
-
     dialog_parent = anchor
     if dialog_parent is not None:
         translucent = dialog_parent.testAttribute(
@@ -165,6 +143,7 @@ class HexColorPickerEditor(QtWidgets.QWidget):
                 "output_mode must be 'hex', 'rgb255', or 'rgba255'"
             )
         self._output_mode = output_mode
+        self._color_dialog: QtWidgets.QColorDialog | None = None
         if fixed_alpha is None:
             self._fixed_alpha = None
         else:
@@ -293,12 +272,45 @@ class HexColorPickerEditor(QtWidgets.QWidget):
                 else self._alpha
             )
             current.setAlpha(int(alpha))
+        if sys.platform == "darwin":
+            self._open_mac_color_dialog(current)
+            return
         color = _pick_native_color(
             initial=current,
             parent=self,
             show_alpha=self._output_mode == "rgba255"
             and self._fixed_alpha is None,
         )
+        self._apply_picked_color(color)
+
+    def _open_mac_color_dialog(self, current: QtGui.QColor) -> None:
+        if self._color_dialog is not None:
+            self._color_dialog.raise_()
+            return
+        anchor = self.window()
+        dialog = QtWidgets.QColorDialog(current, anchor)
+        dialog.setOption(
+            QtWidgets.QColorDialog.ColorDialogOption.ShowAlphaChannel,
+            self._output_mode == "rgba255" and self._fixed_alpha is None,
+        )
+        # Leave native dialogs enabled. Keep ownership and avoid exec()'s
+        # nested event loop around the macOS color panel.
+        self._color_dialog = dialog
+        anchor.setProperty("settingsColorPickerActive", True)
+
+        def finished(result):
+            anchor.setProperty("settingsColorPickerActive", False)
+            self._color_dialog = None
+            if result == QtWidgets.QDialog.DialogCode.Accepted:
+                self._apply_picked_color(dialog.selectedColor())
+            dialog.deleteLater()
+            anchor.raise_()
+            anchor.activateWindow()
+
+        dialog.finished.connect(finished)
+        dialog.open()
+
+    def _apply_picked_color(self, color: QtGui.QColor) -> None:
         if not color.isValid():
             return
         if self._output_mode == "rgba255":

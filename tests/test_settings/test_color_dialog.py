@@ -5,7 +5,7 @@ from unittest import mock
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
-from PyQt6 import QtCore, QtGui, QtTest, QtWidgets
+from PyQt6 import QtCore, QtGui, QtWidgets
 
 from anylabeling.views.labeling.settings import editors
 from anylabeling.views.labeling.settings.controller import SettingsController
@@ -20,7 +20,7 @@ class TestSettingsColorDialog(unittest.TestCase):
             []
         )
 
-    def test_mac_color_buttons_keep_settings_open(self):
+    def test_mac_native_picker_keeps_settings_open(self):
         for confirm in (True, False):
             with self.subTest(confirm=confirm):
                 controller = SettingsController(
@@ -42,10 +42,7 @@ class TestSettingsColorDialog(unittest.TestCase):
                 settings.finished.connect(closed.append)
 
                 def click_color_button():
-                    dialog = self.app.activeModalWidget()
-                    if not isinstance(dialog, QtWidgets.QColorDialog):
-                        observations.append(None)
-                        return
+                    dialog = picker._color_dialog
                     observations.append(
                         (
                             dialog.parentWidget() is settings,
@@ -56,35 +53,42 @@ class TestSettingsColorDialog(unittest.TestCase):
                         )
                     )
                     dialog.setCurrentColor(QtGui.QColor(17, 83, 201, 127))
-                    buttons = dialog.findChild(QtWidgets.QDialogButtonBox)
-                    standard = (
-                        QtWidgets.QDialogButtonBox.StandardButton.Ok
-                        if confirm
-                        else QtWidgets.QDialogButtonBox.StandardButton.Cancel
-                    )
-                    QtTest.QTest.mouseClick(
-                        buttons.button(standard),
-                        QtCore.Qt.MouseButton.LeftButton,
-                    )
+                    # Native panels do not expose Qt button widgets. Deliver
+                    # their completion result without using a nested exec().
+                    settings.accept()
+                    settings.reject()
+                    settings.close()
+                    self.assertTrue(settings.isVisible())
+                    if confirm:
+                        dialog.accept()
+                    else:
+                        dialog.reject()
 
                 try:
                     with mock.patch.object(editors.sys, "platform", "darwin"):
-                        QtCore.QTimer.singleShot(0, click_color_button)
                         picker._on_pick_color()
+                        self.assertIsNotNone(picker._color_dialog)
+                        click_color_button()
                     self.app.processEvents()
                     self.assertEqual(
                         observations,
-                        [(True, True, QtCore.Qt.WindowModality.WindowModal)],
+                        [(True, False, QtCore.Qt.WindowModality.WindowModal)],
                     )
                     self.assertTrue(settings.isVisible())
                     self.assertEqual(settings._active_primary, "Shape")
                     self.assertEqual(closed, [])
+                    self.assertIsNone(picker._color_dialog)
+                    self.assertFalse(
+                        settings.property("settingsColorPickerActive")
+                    )
                     if confirm:
                         self.assertEqual(len(changed), 1)
                         self.assertNotEqual(picker.get_value(), original)
                     else:
                         self.assertEqual(changed, [])
                         self.assertEqual(picker.get_value(), original)
+                    settings.reject()
+                    self.assertFalse(settings.isVisible())
                 finally:
                     settings.close()
                     self.app.processEvents()
